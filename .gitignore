@@ -1,0 +1,19 @@
+# Build output
+_build/
+Objects/
+ObjectsRelease/
+Listings/
+ListingsRelease/
+*.o
+*.d
+*.lst
+*.map
+*.elf
+*.hex
+*.bin
+*.axf
+*.log
+*.build_log.htm
+*.dep
+*.lnp
+*.sct
