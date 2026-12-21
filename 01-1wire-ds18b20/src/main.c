@@ -60,10 +60,16 @@ int main(void) {
 
     usart_print("DS18B20 16-bit DMA Engine Started (F103)\n");
 
+    // Both DS18B20_WaitDone() and DS18B20_Pause() put the core into WFE
+    // sleep; TIM2 and DMA do the actual work without CPU help.
     while (1) {
+        // TIM2 + DMA run the whole 1-Wire transaction in hardware.
         DS18B20_Start();
         led_set(1);
+
+        // Core sleeps in __WFE() until the TIM2 update event ends the period.
         DS18B20_WaitDone();
+
         led_set(0);
 
         int16_t raw;
@@ -74,6 +80,7 @@ int main(void) {
             usart_print("Temp: "); usart_print(msg); usart_print(" C\n");
         }
 
-        DS18B20_Pause();   // LED is off; ~0.77 s sleep before the next measurement
+        // ~765 ms pause; the core sleeps in __WFE() until the CC3 event.
+        DS18B20_Pause();
     }
 }
