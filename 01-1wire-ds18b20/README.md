@@ -66,3 +66,30 @@ missing or the bus is broken, the output is `Error`.
 - `DS_ERR_BUSY` — timer still running or TX DMA error;
 - `DS_ERR_PRESENCE` — no response or wrong presence pulse width;
 - `DS_ERR_CRC` — scratchpad CRC mismatch.
+
+## Using under an RTOS
+
+The TIM2 + DMA transaction is hardware-driven, so the driver can be used from
+a task in any RTOS. Replace the bare-metal sleep/wakeup scheme with the RTOS
+blocking primitives:
+
+- Replace `DS18B20_WaitDone()` with a waiting loop that polls `UIF` and blocks
+  the task between checks, for example in FreeRTOS:
+  ```c
+  while (!(TIM2->SR & TIM_SR_UIF)) {
+      vTaskDelay(1);   // CMSIS-RTOS: osDelay(1), Zephyr: k_msleep(1), etc.
+  }
+  ```
+- No `TIM2_IRQHandler` is required. Do not enable `TIM2_IRQn` in NVIC; remove
+  `__WFE()`, `SEVONPEND` and pending-bit handling. `UIF` stays set until the
+  next `DS18B20_Start()`.
+- Replace `DS18B20_Pause()` with the RTOS delay (`vTaskDelay`, `osDelay`,
+  `k_sleep`, ...), or drop the pause for continuous readings.
+- Call `DS18B20_Start()`, the wait loop and `DS18B20_GetResult()` as one
+  sequence, protected by a mutex or owned by a single sensor task.
+- Result latency is up to one RTOS tick after the hardware period ends. It
+  does not affect the generated waveform.
+- Keep the 8 MHz HSI clock, or recalculate `PSC`, `ARR` and all timing
+  constants.
+- If tickless idle or auto-sleep can stop the timer clock (Stop mode), prevent
+  it during the transaction: TIM2 stops when its clock stops.
