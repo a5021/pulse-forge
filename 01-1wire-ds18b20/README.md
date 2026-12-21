@@ -2,6 +2,22 @@
 
 Complete DS18B20 transaction inside one 16-bit TIM2 period, using Output Compare Toggle + DMA.
 
+> **Demo project.** This is a demonstration of the 1-Wire receive/capture path
+> with TIM2 Toggle + DMA, not a complete DS18B20 driver. The timer output and
+> TX DMA generate the request waveform, while IC2 and RX DMA capture the sensor
+> reply into `ds_capture[]`; `DS18B20_GetResult()` then checks the presence
+> pulse, decodes the 9-byte scratchpad and verifies CRC8.
+
+## Scope of the demo
+
+- One DS18B20 on the bus, `Skip ROM` only; no ROM search or multi-sensor
+  addressing.
+- Fixed 12-bit conversion, fixed command sequence and fixed timing for
+  8 MHz HSI.
+- No alarm/configuration writes, parasite power or error recovery.
+- Intended as a readable example of the capture and decode path, not as a
+  production sensor library.
+
 ## What it does
 
 On the default 8 MHz HSI clock, TIM2 runs with a 12 us tick (`PSC = 95`). One timer period
