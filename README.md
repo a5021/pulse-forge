@@ -1,5 +1,7 @@
 # PULSE-FORGE
 
+[![Build examples](https://github.com/a5021/pulse-forge/actions/workflows/build.yml/badge.svg)](https://github.com/a5021/pulse-forge/actions/workflows/build.yml)
+
 Play arbitrary digital waveforms with an STM32 timer: **Output Compare Toggle + DMA** as a small
 hardware edge-list player.
 

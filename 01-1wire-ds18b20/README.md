@@ -1,5 +1,7 @@
 # 01-1wire-ds18b20
 
+[![Build examples](https://github.com/a5021/pulse-forge/actions/workflows/build.yml/badge.svg)](https://github.com/a5021/pulse-forge/actions/workflows/build.yml)
+
 Complete DS18B20 transaction inside one 16-bit TIM2 period, using Output Compare Toggle + DMA.
 
 > **Demo project.** This is a demonstration of the 1-Wire receive/capture path
