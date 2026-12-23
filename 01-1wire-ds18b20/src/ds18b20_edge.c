@@ -7,9 +7,20 @@
  *   reset, 0xCC, 0x44 -> 775 ms conversion wait
  *   reset, 0xCC, 0xBE -> read 9 scratchpad bytes -> CRC8 check
  *
- * OC1 toggles PA0 on compare matches from the table below, loaded into CCR1
- * by TX DMA. IC2 captures rising edges on PA0; RX DMA stores them in
- * ds_capture[]. The CPU only sleeps in WFE and checks the result afterwards.
+ * Hardware data path:
+ *
+ *   PA0  -- TIM2 OC1 Toggle (each compare match toggles the pin)
+ *        -- IC2 input capture (every rising edge)
+ *
+ *   DMA1_Channel5: ds_edges[]  -> TIM2->CCR1   (next edge tick, 211 edges)
+ *   DMA1_Channel7: TIM2->CCR2  -> ds_capture[](108 captured timestamps)
+ *
+ * ds_capture layout:
+ *   [0..17]    write phase 1: reset release, presence end, 16 write rises
+ *   [18..35]   write phase 2: same
+ *   [36..107]  read phase: 9 bytes x 8 bits, one rising edge per slot
+ *
+ * The CPU only sleeps in WFE and checks the result afterwards.
  */
 
 // ---- Timing and protocol constants ------------------------------------------
@@ -87,7 +98,8 @@ enum {
 
 // Pause between measurements: restart TIM2 with the same settings and stop it
 // at this CC3 compare (~765 ms), before CCR1 would toggle the bus again.
-#define PAUSE_TICK (T_READ_RESET - 1000)
+#define PAUSE_MARGIN_TICKS  1000u   // 12 ms before T_READ_RESET
+#define PAUSE_TICK          (T_READ_RESET - PAUSE_MARGIN_TICKS)
 
 // ---- Capture array layout ---------------------------------------------------
 
@@ -256,8 +268,13 @@ static DS_STATUS check_transaction(void) {
 }
 
 static int presence_valid(void) {
-    // Second reset release to the end of the presence pulse is 75..300 us.
-    uint32_t width = ds_capture[WRITE_CAPTURES + 1] - ds_capture[WRITE_CAPTURES];
+    // Second write phase: capture [WRITE_CAPTURES] is the master's reset
+    // release, [WRITE_CAPTURES + 1] is the end of the sensor's presence
+    // pulse. The total width is t_MSP + t_PDH = 75..300 us.
+    uint16_t reset_release = ds_capture[WRITE_CAPTURES];
+    uint16_t presence_end = ds_capture[WRITE_CAPTURES + 1];
+    uint32_t width = presence_end - reset_release;
+
     return width >= PRESENCE_MIN_TICKS && width <= PRESENCE_MAX_TICKS;
 }
 
@@ -269,7 +286,8 @@ static void decode_scratchpad(uint8_t *out) {
         uint8_t byte = 0;
         for (uint32_t bit_idx = 0; bit_idx < 8; bit_idx++) {
             // Early rising edge means the sensor released the bus: logic 1.
-            if ((uint32_t)(*edge++ - slot) < BIT_THRESH_TICKS)
+            uint32_t edge_delta = (uint32_t)(*edge++ - slot);
+            if (edge_delta < BIT_THRESH_TICKS)
                 byte |= (uint8_t)(1u << bit_idx);
             slot += SLOT_TICKS;
         }
