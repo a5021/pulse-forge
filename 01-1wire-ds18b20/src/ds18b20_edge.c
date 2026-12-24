@@ -256,7 +256,9 @@ void DS18B20_Pause(void) {
 // ---- Result decoding --------------------------------------------------------
 
 static DS_STATUS check_transaction(void) {
-    if (timer_running() || !(TIM2->SR & TIM_SR_UIF) || (DMA1->ISR & DMA_ISR_TEIF7))
+    if (timer_running() || !(TIM2->SR & TIM_SR_UIF) ||
+        (DMA1->ISR & (DMA_ISR_TEIF5 | DMA_ISR_TEIF7)) ||
+        !(DMA1->ISR & DMA_ISR_TCIF5) || DMA1_Channel5->CNDTR != 0)
         return DS_ERR_BUSY;
 
     // All 108 rising edges must arrive. Without a sensor the presence edge is
