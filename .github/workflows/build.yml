@@ -16,6 +16,38 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check repository layout
+        run: |
+          set -euo pipefail
+          examples=0
+          for makefile in */Makefile; do
+            [ -f "$makefile" ] || continue
+            dir="${makefile%/Makefile}"
+            examples=$((examples + 1))
+            echo "Checking $dir"
+            for file in README.md stm32f103x8_flash.ld \
+                        src/startup_stm32f103xb.s src/system_stm32f1xx.c \
+                        inc/stm32f103xb.h; do
+              if [ ! -f "$dir/$file" ]; then
+                echo "::error::missing $dir/$file"
+                exit 1
+              fi
+            done
+            if ! compgen -G "$dir/src/*.c" > /dev/null; then
+              echo "::error::no C sources in $dir/src"
+              exit 1
+            fi
+          done
+          if [ "$examples" -eq 0 ]; then
+            echo "::error::no examples found"
+            exit 1
+          fi
+          if git ls-files | grep -E '(^|/)(_build|Objects|Listings)/|\.(o|d|hex|bin|elf|axf|map|lst|log)$'; then
+            echo "::error::build artifacts are tracked in git"
+            exit 1
+          fi
+          echo "Layout OK for $examples examples"
+
       - name: Install ARM toolchain
         run: |
           sudo apt-get update
@@ -23,10 +55,12 @@ jobs:
 
       - name: Build all examples
         run: |
-          set -e
+          set -euo pipefail
           for makefile in */Makefile; do
+            [ -f "$makefile" ] || continue
             dir="${makefile%/Makefile}"
             echo "::group::Building $dir"
+            make -C "$dir" clean
             make -C "$dir"
             echo "::endgroup::"
           done
