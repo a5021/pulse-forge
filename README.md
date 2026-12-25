@@ -14,8 +14,9 @@ Each folder is a standalone project with its own build files and CMSIS headers.
 | Project | Protocol | Timer clock | Pin | What it demonstrates |
 |---------|----------|-------------|-----|----------------------|
 | [`01-1wire-ds18b20`](01-1wire-ds18b20/) | 1-Wire DS18B20 | HSI 8 MHz, 12 us tick | PA0 open-drain | Reset, Convert T, 775 ms wait, Read Scratchpad and CRC in one 786 ms timer period; IC2 + DMA captures the reply; CPU sleeps in `__WFE()` |
-
-Planned next examples: software UART TX and Manchester TX.
+| [`02-usart-tx`](02-usart-tx/) | Software UART TX | HSI 8 MHz, 1 us tick | PA0 push-pull | 9600 8N1 edge table built in RAM, DMA streams it into `TIM2->CCR1`; CPU sleeps in `__WFE()`; TIM4 one-pulse 500 ms pause |
+| [`03-manchester-tx`](03-manchester-tx/) | Manchester TX | HSI 8 MHz, 0.5 us tick | PA0 push-pull | 100 kbit/s Manchester edge table built in RAM, DMA streams it into `TIM2->CCR1`; CPU sleeps in `__WFE()`; TIM4 one-pulse 100 ms pause |
+| [`04-morse`](04-morse/) | Morse generator | HSI 8 MHz, 0.5 ms envelope tick | PA6 push-pull | TIM2 OC3 Toggle envelope + DMA streams timestamps; TIM3 gated PWM makes the 1 kHz tone; SOS + 2 s non-blocking pause |
 
 ## Hardware
 
