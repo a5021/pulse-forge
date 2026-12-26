@@ -1,7 +1,7 @@
 #include "ds18b20_edge.h"
 
 /*
- * One TIM2 period (65521 ticks x 12 us, about 786 ms) performs the whole
+ * One TIM2 period (65536 ticks x 12 us, about 786.4 ms) performs the whole
  * 1-Wire transaction:
  *
  *   reset, 0xCC, 0x44 -> 775 ms conversion wait
@@ -41,7 +41,6 @@
 #define RESET_LOW_TICKS     42u     // 504 us reset low (spec >= 480 us)
 #define RESET_WAIT_TICKS    42u     // 504 us wait after release (spec >= 480 us)
 #define CONVERSION_TICKS    64580u  // 774.96 ms (spec <= 750 ms, margin 3.3%)
-#define END_GAP_TICKS       50u     // idle tail before the timer update event
 
 #define SCRATCHPAD_LEN      9u
 
@@ -113,13 +112,13 @@ enum {
 // Total toggles: 2 resets x 2 edges, 4 written bytes, 9 read bytes.
 #define TOTAL_EDGES         (2u * 2u + 4u * 2u * 8u + SCRATCHPAD_LEN * 2u * 8u)
 
-#define PRESENCE_MIN_TICKS  6u      // 72 us; presence pulse total is 75..300 us
-#define PRESENCE_MAX_TICKS  30u     // 360 us
+#define PRESENCE_MIN_TICKS  6u      // 72 us lower bound for t_MSP+t_PDH=75..300 us
+#define PRESENCE_MAX_TICKS  30u     // 360 us upper bound (12 us tick margin)
 #define BIT_THRESH_TICKS    2u      // logic 1 at tick 1; logic 0 holds ~58 us -> tick 4..5
 
 _Static_assert(T_READ_BYTE(SCRATCHPAD_LEN - 1) + 7 * SLOT_TICKS +
-               READ_LOW_TICKS + END_GAP_TICKS <= 0xFFFF,
-               "timer period exceeds 16-bit ARR");
+               READ_LOW_TICKS <= 0xFFFF,
+               "last edge does not fit 16-bit ARR");
 
 // ---- Compile-time edge table ------------------------------------------------
 
@@ -177,6 +176,7 @@ void DS18B20_Init(void) {
     RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
 
     TIM2->PSC = TIM_DIVIDER - 1;
+    TIM2->ARR = 0xFFFF;         // full 16-bit period, ends at counter wrap
     TIM2->EGR = TIM_EGR_UG;     // load the PSC shadow right away
 
     // OC1 toggle mode (011), IC2 mapped on TI1 (10), filter = FILTER.
@@ -198,11 +198,10 @@ void DS18B20_Start(void) {
                  DMA_IFCR_CTCIF7 | DMA_IFCR_CTEIF7;
     TIM2->DIER = 0;
 
-    // First edge goes straight to CCR1; ARR ends the single timer period just
-    // after the table. CCR3 is the compare used for the inter-measurement pause.
+    // First edge goes straight to CCR1; the full 16-bit period ends at wrap.
+    // CCR3 is the compare used for the inter-measurement pause.
     TIM2->CCR1 = ds_edges[0];
     TIM2->CCR3 = PAUSE_TICK;
-    TIM2->ARR  = ds_edges[EDGES_COUNT - 1] + END_GAP_TICKS;
 
     // TX DMA: stream the remaining edge timestamps into CCR1 (16-bit units).
     DMA1_Channel5->CCR   = 0;

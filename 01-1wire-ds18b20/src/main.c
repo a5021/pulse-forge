@@ -49,7 +49,7 @@ static void usart_print(const char *str) {
 }
 
 int main(void) {
-    char msg[16];
+    char msg[8];
     usart_init();
     DS18B20_Init();
 

@@ -8,7 +8,7 @@ Complete DS18B20 transaction inside one 16-bit TIM2 period, using Output Compare
 > with TIM2 Toggle + DMA, not a complete DS18B20 driver. The timer output and
 > TX DMA generate the request waveform, while IC2 and RX DMA capture the sensor
 > reply into `ds_capture[]`; `DS18B20_GetResult()` then checks the presence
-> pulse, decodes the 9-byte scratchpad and verifies CRC8.
+> response timing, decodes the 9-byte scratchpad and verifies CRC8.
 
 ## Scope of the demo
 
@@ -22,8 +22,8 @@ Complete DS18B20 transaction inside one 16-bit TIM2 period, using Output Compare
 
 ## What it does
 
-On the default 8 MHz HSI clock, TIM2 runs with a 12 us tick (`PSC = 95`). One timer period
-(`ARR = 65521`) is about 786 ms and contains the whole 1-Wire conversation:
+On the default 8 MHz HSI clock, TIM2 runs with a 12 us tick (`PSC = 95`). One full 16-bit timer
+period (`ARR = 0xFFFF`) is about 786.4 ms and contains the whole 1-Wire conversation:
 
 1. Reset, Skip ROM (`0xCC`), Convert T (`0x44`).
 2. 775 ms conversion wait (idle gap in the edge table).
@@ -31,7 +31,7 @@ On the default 8 MHz HSI clock, TIM2 runs with a 12 us tick (`PSC = 95`). One ti
 4. Read nine bytes, check CRC8, print the temperature on USART1 (PA9, 115200 8N1).
 
 The CPU starts the timer, sleeps in `__WFE()` during the period, then only decodes the captured
-edges and verifies the presence pulse and CRC.
+edges and verifies the presence response timing and CRC.
 
 ## Edge generation and capture
 
@@ -71,6 +71,14 @@ make program
 tool, or open `MDK-ARM/Project.uvprojx` in Keil (Debug and Release targets are both configured for
 STM32F103CB).
 
+If `ST-LINK_CLI.exe` is unavailable, `openocd` can flash the same image:
+
+```sh
+openocd -f interface/stlink.cfg -c "adapter speed 1000" -f target/stm32f1x.cfg \
+  -c "reset_config srst_only connect_assert_srst; init; \
+      program _build/Project.hex verify; reset run; shutdown"
+```
+
 ## Expected output
 
 ```text
@@ -79,13 +87,13 @@ Temp: 24.4 C
 Temp: 24.4 C
 ```
 
-A new line appears about every 1.55 s (786 ms measurement + 765 ms pause). If the sensor is
+A new line appears about every 1.55 s (786.4 ms measurement + 765.3 ms pause). If the sensor is
 missing or the bus is broken, the output is `Error`.
 
 ## Error codes
 
 - `DS_ERR_BUSY` — timer still running or TX DMA error;
-- `DS_ERR_PRESENCE` — no response or wrong presence pulse width;
+- `DS_ERR_PRESENCE` — no response or wrong presence response timing;
 - `DS_ERR_CRC` — scratchpad CRC mismatch.
 
 ## Using under an RTOS
