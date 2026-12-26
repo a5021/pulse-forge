@@ -48,9 +48,9 @@ edges and verifies the presence response timing and CRC.
   separate 9-byte scratchpad buffer is needed.
 - One-Pulse Mode stops the timer at `ARR`. `SCB_SCR_SEVONPEND` turns the pending TIM2 flag into
   a `WFE` wake-up event without enabling `TIM2_IRQn` in NVIC.
-- A second timer compare channel (`CCR3 = PAUSE_TICK`) reuses the same timer settings for the
-  ~765 ms pause between measurements, so the LED is visibly off between readings. The timer is
-  stopped before `CCR1` reaches the last edge of the table.
+- A second One-Pulse period with `ARR = PAUSE_TICKS - 1` (~765 ms) reuses TIM2 for the pause
+  between measurements, so the LED is visibly off between readings. `CCR1` stays at 65471,
+  above this ARR, so it never matches; OPM stops at wrap with `CNT = 0`.
 
 ## Hardware
 

@@ -95,10 +95,9 @@ enum {
 
 #define T_READ_BYTE(n) (T_READ_DATA + (n) * BYTE_TICKS)
 
-// Pause between measurements: restart TIM2 with the same settings and stop it
-// at this CC3 compare (~765 ms), before CCR1 would toggle the bus again.
-#define PAUSE_MARGIN_TICKS  1000u   // 12 ms before T_READ_RESET
-#define PAUSE_TICK          (T_READ_RESET - PAUSE_MARGIN_TICKS)
+// Pause between measurements: a shorter One-Pulse period (~765 ms) stops at
+// counter wrap before CCR1 (last edge at 65471) can match.
+#define PAUSE_TICKS         63777u  // 765.3 ms (ARR = PAUSE_TICKS - 1)
 
 // ---- Capture array layout ---------------------------------------------------
 
@@ -161,8 +160,10 @@ static uint8_t crc8_update(uint8_t crc, uint8_t data) {
     return crc;
 }
 
-static int timer_running(void) {
-    return (TIM2->CR1 & TIM_CR1_CEN) != 0;
+static void wait_update(void) {
+    while (!(TIM2->SR & TIM_SR_UIF)) {
+        __WFE();
+    }
 }
 
 // ---- Public API -------------------------------------------------------------
@@ -198,10 +199,10 @@ void DS18B20_Start(void) {
                  DMA_IFCR_CTCIF7 | DMA_IFCR_CTEIF7;
     TIM2->DIER = 0;
 
-    // First edge goes straight to CCR1; the full 16-bit period ends at wrap.
-    // CCR3 is the compare used for the inter-measurement pause.
+    // First edge goes straight to CCR1; restore the full 16-bit period that a
+    // preceding DS18B20_Pause() shortened.
+    TIM2->ARR = 0xFFFF;
     TIM2->CCR1 = ds_edges[0];
-    TIM2->CCR3 = PAUSE_TICK;
 
     // TX DMA: stream the remaining edge timestamps into CCR1 (16-bit units).
     DMA1_Channel5->CCR   = 0;
@@ -231,30 +232,23 @@ void DS18B20_Start(void) {
 
 void DS18B20_WaitDone(void) {
     // The hardware runs the whole transaction; UIF wakes WFE via SEVONPEND.
-    while (timer_running()) {
-        __WFE();
-    }
+    wait_update();
 }
 
 void DS18B20_Pause(void) {
-    // Reuse the timer settings from DS18B20_Start(): stop at the CC3 match.
+    // Reuse TIM2 for a shorter one-pulse period; CCR1 is above this ARR, so
+    // PA0 stays idle high and OPM stops at wrap with CNT = 0.
+    TIM2->ARR = PAUSE_TICKS - 1u;
     TIM2->SR = 0;
     NVIC_ClearPendingIRQ(TIM2_IRQn);
-    TIM2->DIER = TIM_DIER_CC3IE;
     TIM2->CR1 = TIM_CR1_CEN | TIM_CR1_OPM;
-
-    while (!(TIM2->SR & TIM_SR_CC3IF)) {
-        __WFE();
-    }
-
-    TIM2->CR1 = 0;
-    TIM2->CNT = 0;
+    wait_update();
 }
 
 // ---- Result decoding --------------------------------------------------------
 
 static DS_STATUS check_transaction(void) {
-    if (timer_running() || !(TIM2->SR & TIM_SR_UIF) ||
+    if ((TIM2->CR1 & TIM_CR1_CEN) || !(TIM2->SR & TIM_SR_UIF) ||
         (DMA1->ISR & (DMA_ISR_TEIF5 | DMA_ISR_TEIF7)) ||
         !(DMA1->ISR & DMA_ISR_TCIF5) || DMA1_Channel5->CNDTR != 0)
         return DS_ERR_BUSY;
