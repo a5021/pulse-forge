@@ -92,7 +92,7 @@ missing or the bus is broken, the output is `Error`.
 
 ## Error codes
 
-- `DS_ERR_BUSY` — timer still running or TX DMA error;
+- `DS_ERR_BUSY` — timer still running, DMA error, or TX DMA not complete;
 - `DS_ERR_PRESENCE` — no response or wrong presence response timing;
 - `DS_ERR_CRC` — scratchpad CRC mismatch.
 

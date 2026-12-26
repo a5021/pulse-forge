@@ -3,7 +3,7 @@
 
 /*
  * DS18B20 engine for STM32F103 at 8 MHz HSI: TIM2 + DMA generate the 1-Wire
- * waveform and capture the response during one timer period (~786 ms).
+ * waveform and capture the response during one timer period (~786.4 ms).
  *
  * Hardware:
  *   - one DS18B20; DQ on PA0 with 4.7 kOhm pull-up to 3.3 V;

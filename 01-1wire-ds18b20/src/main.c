@@ -80,7 +80,7 @@ int main(void) {
             usart_print("Temp: "); usart_print(msg); usart_print(" C\n");
         }
 
-        // ~765 ms pause; the core sleeps in __WFE() until the CC3 event.
+        // ~765 ms pause; the core sleeps in __WFE() until the TIM2 update event.
         DS18B20_Pause();
     }
 }
