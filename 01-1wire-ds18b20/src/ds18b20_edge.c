@@ -13,7 +13,7 @@
  *        -- IC2 input capture (every rising edge)
  *
  *   DMA1_Channel5: ds_edges[]  -> TIM2->CCR1   (next edge tick, 211 edges)
- *   DMA1_Channel7: TIM2->CCR2  -> ds_capture[](108 captured timestamps)
+ *   DMA1_Channel7: TIM2->CCR2  -> ds_capture[](low byte of 108 captures)
  *
  * ds_capture layout:
  *   [0..17]    write phase 1: reset release, presence end, 16 write rises
@@ -148,8 +148,9 @@ static const uint16_t ds_edges[] = {
 #define EDGES_COUNT ((uint32_t)(sizeof(ds_edges) / sizeof(ds_edges[0])))
 _Static_assert(EDGES_COUNT == TOTAL_EDGES, "ds_edges size mismatch");
 
-// Rising-edge timestamps captured by IC2 into RAM via DMA.
-static volatile uint16_t ds_capture[TOTAL_CAPTURES] __attribute__((aligned(4)));
+// Rising-edge timestamps captured by IC2 into RAM via DMA. Only the low byte
+// of each 16-bit timestamp is stored; decoding uses deltas below 256 ticks.
+static volatile uint8_t ds_capture[TOTAL_CAPTURES] __attribute__((aligned(4)));
 
 // ---- Helpers ----------------------------------------------------------------
 
@@ -214,12 +215,13 @@ void DS18B20_Start(void) {
     DMA1_Channel5->CCR   = DMA_CCR_DIR | DMA_CCR_PL_1 | DMA_CCR_MINC |
                            DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0 | DMA_CCR_EN;
 
-    // RX DMA: store each CCR2 capture into ds_capture[] (16-bit units).
+    // RX DMA: store the low byte of each CCR2 capture into ds_capture[]
+    // (16-bit peripheral read, 8-bit memory write).
     DMA1_Channel7->CCR   = 0;
     DMA1_Channel7->CPAR  = (uint32_t)&TIM2->CCR2;
     DMA1_Channel7->CMAR  = (uint32_t)ds_capture;
     DMA1_Channel7->CNDTR = TOTAL_CAPTURES;
-    DMA1_Channel7->CCR   = DMA_CCR_MINC | DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0 |
+    DMA1_Channel7->CCR   = DMA_CCR_MINC | DMA_CCR_PSIZE_0 |
                            DMA_CCR_EN;
 
     TIM2->SR = 0;
@@ -273,22 +275,22 @@ static int presence_valid(void) {
     // Second write phase: capture [WRITE_CAPTURES] is the master's reset
     // release, [WRITE_CAPTURES + 1] is the end of the sensor's presence
     // pulse. The total width is t_MSP + t_PDH = 75..300 us.
-    uint16_t reset_release = ds_capture[WRITE_CAPTURES];
-    uint16_t presence_end = ds_capture[WRITE_CAPTURES + 1];
-    uint32_t width = presence_end - reset_release;
+    uint8_t reset_release = ds_capture[WRITE_CAPTURES];
+    uint8_t presence_end = ds_capture[WRITE_CAPTURES + 1];
+    uint32_t width = (uint8_t)(presence_end - reset_release);
 
     return width >= PRESENCE_MIN_TICKS && width <= PRESENCE_MAX_TICKS;
 }
 
 static void decode_scratchpad(uint8_t *out) {
-    const volatile uint16_t *edge = &ds_capture[READ_CAPTURE_START];
-    uint32_t slot = T_READ_DATA;
+    const volatile uint8_t *edge = &ds_capture[READ_CAPTURE_START];
+    uint8_t slot = (uint8_t)T_READ_DATA;
 
     for (uint32_t byte_idx = 0; byte_idx < SCRATCHPAD_LEN; byte_idx++) {
         uint8_t byte = 0;
         for (uint32_t bit_idx = 0; bit_idx < 8; bit_idx++) {
             // Early rising edge means the sensor released the bus: logic 1.
-            uint32_t edge_delta = (uint32_t)(*edge++ - slot);
+            uint32_t edge_delta = (uint8_t)(*edge++ - slot);
             if (edge_delta < BIT_THRESH_TICKS)
                 byte |= (uint8_t)(1u << bit_idx);
             slot += SLOT_TICKS;
