@@ -44,6 +44,8 @@ edges and verifies the presence pulse and CRC.
 - TIM2 channel 2 is mapped to TI1 (`PA0`) and captures every rising edge. `DMA1_Channel7` stores
   the low byte of each timestamp in `ds_capture[108]` (16-bit `CCR2` read, 8-bit memory write;
   decoding only needs deltas below 256 ticks). The input filter is enabled.
+- `DS18B20_GetResult()` decodes the scratchpad on the fly and feeds each byte to CRC8, so no
+  separate 9-byte scratchpad buffer is needed.
 - One-Pulse Mode stops the timer at `ARR`. `SCB_SCR_SEVONPEND` turns the pending TIM2 flag into
   a `WFE` wake-up event without enabling `TIM2_IRQn` in NVIC.
 - A second timer compare channel (`CCR3 = PAUSE_TICK`) reuses the same timer settings for the

@@ -155,13 +155,10 @@ static volatile uint8_t ds_capture[TOTAL_CAPTURES] __attribute__((aligned(4)));
 // ---- Helpers ----------------------------------------------------------------
 
 // Dallas/Maxim CRC8, polynomial x^8 + x^5 + x^4 + 1 (reflected value 0x8C).
-static uint8_t crc8(const uint8_t *data, uint8_t len) {
-    uint8_t crc = 0;
-    while (len--) {
-        crc ^= *data++;
-        for (uint8_t bit = 0; bit < 8; bit++)
-            crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ 0x8C) : (uint8_t)(crc >> 1);
-    }
+static uint8_t crc8_update(uint8_t crc, uint8_t data) {
+    crc ^= data;
+    for (uint8_t bit = 0; bit < 8; bit++)
+        crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ 0x8C) : (uint8_t)(crc >> 1);
     return crc;
 }
 
@@ -282,10 +279,14 @@ static int presence_valid(void) {
     return width >= PRESENCE_MIN_TICKS && width <= PRESENCE_MAX_TICKS;
 }
 
-static void decode_scratchpad(uint8_t *out) {
+static DS_STATUS decode_scratchpad(int16_t *raw) {
     const volatile uint8_t *edge = &ds_capture[READ_CAPTURE_START];
     uint8_t slot = (uint8_t)T_READ_DATA;
+    uint8_t crc = 0;
+    uint8_t lo = 0;
+    uint8_t hi = 0;
 
+    // Scratchpad: [0..1] temperature, [2..7] config/alarm, [8] CRC8.
     for (uint32_t byte_idx = 0; byte_idx < SCRATCHPAD_LEN; byte_idx++) {
         uint8_t byte = 0;
         for (uint32_t bit_idx = 0; bit_idx < 8; bit_idx++) {
@@ -295,8 +296,20 @@ static void decode_scratchpad(uint8_t *out) {
                 byte |= (uint8_t)(1u << bit_idx);
             slot += SLOT_TICKS;
         }
-        out[byte_idx] = byte;
+
+        if (byte_idx < SCRATCHPAD_LEN - 1)
+            crc = crc8_update(crc, byte);
+        else if (byte != crc)
+            return DS_ERR_CRC;
+
+        if (byte_idx == 0)
+            lo = byte;
+        else if (byte_idx == 1)
+            hi = byte;
     }
+
+    *raw = (int16_t)(lo | (hi << 8));
+    return DS_OK;
 }
 
 DS_STATUS DS18B20_GetResult(int16_t *raw) {
@@ -307,13 +320,5 @@ DS_STATUS DS18B20_GetResult(int16_t *raw) {
     if (!presence_valid())
         return DS_ERR_PRESENCE;
 
-    // Scratchpad: [0..1] temperature, [2..7] config/alarm, [8] CRC8.
-    uint8_t scratchpad[SCRATCHPAD_LEN];
-    decode_scratchpad(scratchpad);
-
-    if (crc8(scratchpad, SCRATCHPAD_LEN - 1) != scratchpad[SCRATCHPAD_LEN - 1])
-        return DS_ERR_CRC;
-
-    *raw = (int16_t)(scratchpad[0] | (scratchpad[1] << 8));
-    return DS_OK;
+    return decode_scratchpad(raw);
 }
