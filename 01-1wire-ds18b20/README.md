@@ -14,8 +14,8 @@ Complete DS18B20 transaction inside one 16-bit TIM2 period, using Output Compare
 
 - One DS18B20 on the bus, `Skip ROM` only; no ROM search or multi-sensor
   addressing.
-- Fixed 12-bit conversion, fixed command sequence and fixed timing for
-  8 MHz HSI.
+- 12-bit worst-case conversion timing; the resolution register is not written.
+- Fixed command sequence and fixed timing for 8 MHz HSI.
 - No alarm/configuration writes, parasite power or error recovery.
 - Intended as a readable example of the capture and decode path, not as a
   production sensor library.
@@ -46,11 +46,12 @@ edges and verifies the presence response timing and CRC.
   decoding only needs deltas below 256 ticks). The input filter is enabled.
 - `DS18B20_GetResult()` decodes the scratchpad on the fly and feeds each byte to CRC8, so no
   separate 9-byte scratchpad buffer is needed.
-- One-Pulse Mode stops the timer at `ARR`. `SCB_SCR_SEVONPEND` turns the pending TIM2 flag into
+- One-Pulse Mode stops the timer on the update event after `ARR`. `SCB_SCR_SEVONPEND` turns the pending TIM2 flag into
   a `WFE` wake-up event without enabling `TIM2_IRQn` in NVIC.
 - A second One-Pulse period with `ARR = PAUSE_TICKS - 1` (~765 ms) reuses TIM2 for the pause
-  between measurements, so the LED is visibly off between readings. `CCR1` stays at 65471,
-  above this ARR, so it never matches; OPM stops at wrap with `CNT = 0`.
+  between measurements, so the LED is visibly off between readings. During the pause OC1 is
+  forced inactive (PA0 released high), `CC1DE`/`CC2DE` are disabled and only `UIE` wakes `WFE`;
+  OPM stops at wrap with `CNT = 0`.
 
 ## Hardware
 
@@ -69,7 +70,7 @@ make program
 
 `make program` uses `ST-LINK_CLI.exe`. Alternatively flash `_build/Project.hex` with any ST-LINK
 tool, or open `MDK-ARM/Project.uvprojx` in Keil (Debug and Release targets are both configured for
-STM32F103CB).
+STM32F103C8).
 
 If `ST-LINK_CLI.exe` is unavailable, `openocd` can flash the same image:
 

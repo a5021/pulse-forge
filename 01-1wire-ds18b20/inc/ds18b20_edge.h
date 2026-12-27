@@ -26,7 +26,7 @@
 
 typedef enum {
     DS_OK = 0,
-    DS_ERR_BUSY,      // timer or DMA error did not finish the transaction
+    DS_ERR_BUSY,      // timer still running, DMA error, or TX DMA incomplete
     DS_ERR_PRESENCE,  // no sensor response or wrong presence response timing
     DS_ERR_CRC,       // scratchpad CRC mismatch
 } DS_STATUS;

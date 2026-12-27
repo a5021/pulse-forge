@@ -95,8 +95,8 @@ enum {
 
 #define T_READ_BYTE(n) (T_READ_DATA + (n) * BYTE_TICKS)
 
-// Pause between measurements: a shorter One-Pulse period (~765 ms) stops at
-// counter wrap before CCR1 (last edge at 65471) can match.
+// Pause between measurements: a shorter One-Pulse period (~765 ms) reuses
+// TIM2. DS18B20_Pause() forces OC1 inactive so PA0 idles high.
 #define PAUSE_TICKS         63777u  // 765.3 ms (ARR = PAUSE_TICKS - 1)
 
 // ---- Capture array layout ---------------------------------------------------
@@ -118,6 +118,8 @@ enum {
 _Static_assert(T_READ_BYTE(SCRATCHPAD_LEN - 1) + 7 * SLOT_TICKS +
                READ_LOW_TICKS <= 0xFFFF,
                "last edge does not fit 16-bit ARR");
+_Static_assert(PAUSE_TICKS >= 2u && PAUSE_TICKS <= 0x10000u,
+               "pause period does not fit 16-bit ARR");
 
 // ---- Compile-time edge table ------------------------------------------------
 
@@ -179,6 +181,7 @@ void DS18B20_Init(void) {
     TIM2->PSC = TIM_DIVIDER - 1;
     TIM2->ARR = 0xFFFF;         // full 16-bit period, ends at counter wrap
     TIM2->EGR = TIM_EGR_UG;     // load the PSC shadow right away
+    TIM2->SR = 0;               // clear the update flag raised by UG
 
     // OC1 toggle mode (011), IC2 mapped on TI1 (10), filter = FILTER.
     TIM2->CCMR1 = TIM_CCMR1_OC1M_1 | TIM_CCMR1_OC1M_0 |
@@ -200,9 +203,12 @@ void DS18B20_Start(void) {
     TIM2->DIER = 0;
 
     // First edge goes straight to CCR1; restore the full 16-bit period that a
-    // preceding DS18B20_Pause() shortened.
+    // preceding DS18B20_Pause() shortened, and restore OC1 Toggle mode (011).
     TIM2->ARR = 0xFFFF;
     TIM2->CCR1 = ds_edges[0];
+    TIM2->CNT = 0;
+    TIM2->CCMR1 = (TIM2->CCMR1 & ~TIM_CCMR1_OC1M) |
+                  TIM_CCMR1_OC1M_1 | TIM_CCMR1_OC1M_0;
 
     // TX DMA: stream the remaining edge timestamps into CCR1 (16-bit units).
     DMA1_Channel5->CCR   = 0;
@@ -236,11 +242,16 @@ void DS18B20_WaitDone(void) {
 }
 
 void DS18B20_Pause(void) {
-    // Reuse TIM2 for a shorter one-pulse period; CCR1 is above this ARR, so
-    // PA0 stays idle high and OPM stops at wrap with CNT = 0.
+    // Stop DMA requests, then force OC1 inactive: with CC1P = 1, PA0 idles
+    // high even if an earlier DMA error left the output low. Complete the
+    // pause as a shorter One-Pulse period; UIE wakes WFE and OPM stops at wrap.
+    TIM2->DIER = 0;
+    TIM2->CCMR1 = (TIM2->CCMR1 & ~TIM_CCMR1_OC1M) | TIM_CCMR1_OC1M_2;
+    TIM2->CCR1 = PAUSE_TICKS;   // above ARR: no compare match during pause
     TIM2->ARR = PAUSE_TICKS - 1u;
     TIM2->SR = 0;
     NVIC_ClearPendingIRQ(TIM2_IRQn);
+    TIM2->DIER = TIM_DIER_UIE;
     TIM2->CR1 = TIM_CR1_CEN | TIM_CR1_OPM;
     wait_update();
 }

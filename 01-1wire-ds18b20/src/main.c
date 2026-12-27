@@ -10,7 +10,7 @@ static void led_set(int on) {
 
 // Convert raw DS18B20 value (1/16 C, signed) to decimal string like "-12.3".
 // Buffer must hold at least 8 bytes.
-static char *ds18b20_str(int16_t temp_raw, char *buf) {
+static void ds18b20_str(int16_t temp_raw, char *buf) {
     int32_t t = temp_raw;
     char *p = buf;
     if (t < 0) {
@@ -26,7 +26,6 @@ static char *ds18b20_str(int16_t temp_raw, char *buf) {
     *p++ = '.';
     *p++ = '0' + tenths % 10;
     *p = '\0';
-    return buf;
 }
 
 static void usart_init(void) {
