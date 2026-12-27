@@ -80,6 +80,14 @@ openocd -f interface/stlink.cfg -c "adapter speed 1000" -f target/stm32f1x.cfg \
       program _build/Project.hex verify; reset run; shutdown"
 ```
 
+### STM32CubeIDE
+
+The example includes STM32CubeIDE project files (`.project` and `.cproject`).
+Open `01-1wire-ds18b20` as an existing project, select `Debug` or `Release`, and build.
+The project compiles the existing `src/`, `inc/` and `stm32f103x8_flash.ld`; no
+CubeMX `.ioc` file or HAL is used. Output goes to `Debug/` or `Release/`
+(`01-1wire-ds18b20.elf`, `.map` and `.list`).
+
 ## Expected output
 
 ```text

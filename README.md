@@ -39,7 +39,8 @@ make
 ```
 
 Every project produces `_build/<TARGET>.elf`, `.hex` and `.bin` in its own folder. Flash with
-ST-LINK or your preferred tool. Keil project files are included with the 1-Wire example as well.
+ST-LINK or your preferred tool. Keil and STM32CubeIDE project files are included with the 1-Wire
+example as well.
 
 ## Timing is per example
 
