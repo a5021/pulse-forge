@@ -88,6 +88,17 @@ It uses linked `src/`, `inc/` and `stm32f103x8_flash.ld`; no CubeMX `.ioc` file 
 HAL is used. Output goes to `STM32CubeIDE/Debug/` or `STM32CubeIDE/Release/`
 (`01-1wire-ds18b20.elf`, `.map` and `.list`).
 
+### VS Code
+
+Open `01-1wire-ds18b20` in VS Code and install the recommended C/C++ extension
+(`ms-vscode.cpptools`). The tasks in `.vscode/tasks.json` call the existing Makefile:
+
+- `Build 01` (`Ctrl+Shift+B`) — `make`;
+- `Clean 01` — `make clean`;
+- `Flash 01` — builds and flashes `_build/Project.hex` with `openocd`.
+
+No CMake or extra build settings are used.
+
 ## Expected output
 
 ```text
