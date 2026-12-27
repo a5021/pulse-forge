@@ -17,6 +17,21 @@
             ]
         },
         {
+            "label": "Build 01 (Debug)",
+            "type": "shell",
+            "command": "make",
+            "args": [
+                "clean",
+                "debug"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
+        },
+        {
             "label": "Clean 01",
             "type": "shell",
             "command": "make clean",

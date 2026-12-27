@@ -94,8 +94,14 @@ Open `01-1wire-ds18b20` in VS Code and install the recommended C/C++ extension
 (`ms-vscode.cpptools`). The tasks in `.vscode/tasks.json` call the existing Makefile:
 
 - `Build 01` (`Ctrl+Shift+B`) — `make`;
+- `Build 01 (Debug)` — `make clean debug`;
 - `Clean 01` — `make clean`;
 - `Flash 01` — builds and flashes `_build/Project.hex` with `openocd`.
+
+For debugging, install the recommended Cortex-Debug extension and start
+`Debug 01 (OpenOCD)` from Run and Debug (`F5`). It builds the debug ELF into
+`_build/Project.elf` first, then programs and debugs the target through OpenOCD.
+Use `Clean 01` before a normal `Build 01` after a debug build.
 
 No CMake or extra build settings are used.
 
